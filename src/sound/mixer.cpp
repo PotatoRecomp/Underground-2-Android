@@ -326,7 +326,11 @@ float EarAt(const Voice& v, float delay) {
 
 // DIAG (crackle): streams that ran dry between two packets, and raw sample jumps per kind of voice, per 5 s in Render
 int g_diag_dry = 0;
-std::map<std::string, int> g_diag_jumps;
+struct DiagStat {
+    int wraps = 0, big = 0, n = 0;
+    double wrap_d = 0, sum = 0;
+};
+std::map<std::string, DiagStat> g_diag_stats;
 
 // The stream's channels at its position, between this frame and the next. Finished packets complete on the
 // way; false once it has run dry.
@@ -387,6 +391,7 @@ bool BufferFrame(Voice& v, const Region& region, float s[kRows]) {
             return false;
         }
         v.pos = start + std::fmod(v.pos - start, double(end - start));
+        v.diag_wrapped = true;
         f = uint32_t(v.pos);
     }
     if (!v.data) return false;
@@ -447,16 +452,23 @@ void MixVoice(Voice& v, float* out, float* send, uint32_t frames) {
     // the game may have rewritten sample memory since the last block: a block left behind is decoded again
     v.spare_block = -1;
     v.block_decoded_now = false;
+    int dn = 0, dbig = 0, dwraps = 0;
+    double dsum = 0, dwrap_d = 0;
     for (uint32_t i = 0; i < frames; i++) {
         float s[kRows];
         bool more = v.stream ? StreamFrame(v, s) : BufferFrame(v, region, s);
         if (!more) break;
-        if (v.diag_has && std::fabs(s[0] - v.diag_prev) > 0.25f) {
-            char key[112];
-            std::snprintf(key, sizeof(key), "%s tag %u ch %u rate %u freq %u loop %d", v.stream ? "stream" : "buffer",
-                          unsigned(v.tag), unsigned(v.channels), unsigned(v.rate), unsigned(v.freq), int(v.looping));
-            g_diag_jumps[key]++;
+        if (v.diag_has) {
+            float d = std::fabs(s[0] - v.diag_prev);
+            dn++;
+            dsum += d;
+            if (d > 0.6f) dbig++;
+            if (v.diag_wrapped) {
+                dwraps++;
+                dwrap_d += d;
+            }
         }
+        v.diag_wrapped = false;
         v.diag_prev = s[0];
         v.diag_has = true;
         // only a mono 3D voice: row 2 is otherwise a channel of its own
@@ -472,6 +484,17 @@ void MixVoice(Voice& v, float* out, float* send, uint32_t frames) {
     }
     v.gain = g;
     v.itd = itd;
+    if (dwraps || dbig) {
+        char key[112];
+        std::snprintf(key, sizeof(key), "%s tag %u ch %u freq %u loop %d", v.stream ? "stream" : "buffer", unsigned(v.tag),
+                      unsigned(v.channels), unsigned(v.freq), int(v.looping));
+        DiagStat& st = g_diag_stats[key];
+        st.wraps += dwraps;
+        st.wrap_d += dwrap_d;
+        st.big += dbig;
+        st.n += dn;
+        st.sum += dsum;
+    }
 }
 
 // the device clips once, after the fold to stereo sums the speakers
@@ -510,17 +533,21 @@ void Render(float* out, uint32_t frames) {
     static int diag_blocks = 0;
     if (++diag_blocks >= 500) {
         diag_blocks = 0;
-        if (g_diag_dry || !g_diag_jumps.empty()) {
+        if (g_diag_dry || !g_diag_stats.empty()) {
+            std::vector<std::pair<int, std::string>> rank;
+            for (auto& [k, st] : g_diag_stats) {
+                char line[200];
+                std::snprintf(line, sizeof(line), "%s: wraps %d (mean jump at wrap %.3f), jumps>0.6 %d, mean jump %.3f", k.c_str(),
+                              st.wraps, st.wraps ? st.wrap_d / st.wraps : 0.0, st.big, st.n ? st.sum / st.n : 0.0);
+                rank.push_back({st.wraps + st.big, line});
+            }
+            std::sort(rank.rbegin(), rank.rend());
             std::string top;
-            std::vector<std::pair<int, std::string>> v2;
-            for (auto& [k, n] : g_diag_jumps) v2.push_back({n, k});
-            std::sort(v2.rbegin(), v2.rend());
-            for (size_t i = 0; i < v2.size() && i < 5; i++) top += " | " + std::to_string(v2[i].first) + "x " + v2[i].second;
-            LOGR("audio: streams ran dry %d times in 5 s; sample jumps >0.25 by voice:%s", g_diag_dry,
-                 top.empty() ? " none" : top.c_str());
+            for (size_t i = 0; i < rank.size() && i < 4; i++) top += " | " + rank[i].second;
+            LOGR("audio: streams ran dry %d times in 5 s;%s", g_diag_dry, top.empty() ? " no clicks" : top.c_str());
         }
         g_diag_dry = 0;
-        g_diag_jumps.clear();
+        g_diag_stats.clear();
     }
 }
 

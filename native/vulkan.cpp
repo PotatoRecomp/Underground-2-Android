@@ -3622,6 +3622,7 @@ void VulkanBackend::Draw(const State& s, uint32_t prim, uint32_t start, uint32_t
     {
         using Clock = std::chrono::steady_clock;
         static std::map<uint64_t, int> small_draws, adds_to, additive_to;
+        static std::map<std::string, int> sampled_small;
         static Clock::time_point last = Clock::now();
         auto size_key = [](const Target* t) { return uint64_t(t->gw) << 32 | t->gh; };
         auto sizes_of = [](const std::map<uint64_t, int>& m) {
@@ -3635,10 +3636,20 @@ void VulkanBackend::Draw(const State& s, uint32_t prim, uint32_t start, uint32_t
             if (draw_rt_->gw < guest_w_) small_draws[size_key(draw_rt_)]++;
             else if (dst_one) additive_to[size_key(draw_rt_)]++;
             if (stages.small && dst_one && SimpleState(s, kMSrcBlend) == kBlendOne) adds_to[size_key(draw_rt_)]++;
+            if (stages.small) {
+                char key[96];
+                std::snprintf(key, sizeof(key), "%ux%u blend %d src %u dst %u", draw_rt_->gw, draw_rt_->gh, int(blend),
+                              unsigned(SimpleState(s, kMSrcBlend)), unsigned(SimpleState(s, kMDestBlend)));
+                sampled_small[key]++;
+            }
         }
         if (Clock::now() - last > std::chrono::seconds(5)) {
             LOGR("diag glow: small-target draws%s | small-sampled ONE+ONE adds into%s | additive draws into frame-wide%s",
                  sizes_of(small_draws).c_str(), sizes_of(adds_to).c_str(), sizes_of(additive_to).c_str());
+            std::string combos;
+            for (auto& [k, n] : sampled_small) combos += " | " + std::to_string(n) + "x " + k;
+            LOGR("diag glow: draws sampling a small target:%s", combos.empty() ? " none" : combos.c_str());
+            sampled_small.clear();
             small_draws.clear();
             adds_to.clear();
             additive_to.clear();

@@ -79,6 +79,7 @@ struct Voice {
     float diag_prev = 0;
     bool diag_has = false;
     bool diag_fed = false;
+    bool diag_wrapped = false;  // the loop wrapped since the last frame mixed
     double pos = 0;  // frames
     uint32_t freq = 0;
     // stream
