@@ -482,7 +482,7 @@ void Render(float* out, uint32_t frames) {
     max_mix_us = std::max(max_mix_us, mix_us);
     if (calls >= 500) {  // about 5 s of 10 ms blocks
         if (late || max_wait_us > 2000)
-            LOGI("audio: %d of %d blocks late (budget %lld us), worst lock wait %lld us, worst mix %lld us", late, calls,
+            LOGR("audio: %d of %d blocks late (budget %lld us), worst lock wait %lld us, worst mix %lld us", late, calls,
                  (long long)budget_us, (long long)max_wait_us, (long long)max_mix_us);
         calls = late = 0;
         max_wait_us = max_mix_us = 0;

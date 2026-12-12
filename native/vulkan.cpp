@@ -3634,7 +3634,7 @@ void VulkanBackend::Draw(const State& s, uint32_t prim, uint32_t start, uint32_t
         if (Clock::now() - last > std::chrono::seconds(5)) {
             std::string sizes;
             for (auto& [k, n] : small_draws) sizes += " " + std::to_string(k >> 32) + "x" + std::to_string(k & 0xFFFFFFFF) + ":" + std::to_string(n);
-            LOGI("diag glow: frame-sized draws %d, small-target draws%s, small-to-frame adds %d", frame_draws,
+            LOGR("diag glow: frame-sized draws %d, small-target draws%s, small-to-frame adds %d", frame_draws,
                  sizes.empty() ? " none" : sizes.c_str(), composites);
             small_draws.clear();
             composites = frame_draws = 0;

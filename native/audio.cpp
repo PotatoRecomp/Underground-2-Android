@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <mutex>
 #include <vector>
@@ -52,6 +53,29 @@ void Fold(const float* in, uint32_t frames, bool mono, std::vector<float>& out) 
 
 void SDLCALL Feed(void* user, SDL_AudioStream* stream, int additional, int) {
     auto& p = *static_cast<Pump*>(user);
+    // DIAG (crackle): the time between the device's calls for more. The device buffer holds about 21 ms (1024 frames); a gap
+    // longer than that is a starved audio thread, heard as a click. A release log keeps Report lines only
+    {
+        using Clock = std::chrono::steady_clock;
+        static Clock::time_point last{}, window = Clock::now();
+        static int calls = 0, over = 0;
+        static double worst_ms = 0;
+        auto now = Clock::now();
+        if (last != Clock::time_point{}) {
+            double gap = std::chrono::duration<double, std::milli>(now - last).count();
+            worst_ms = std::max(worst_ms, gap);
+            if (gap > 30.0) over++;
+        }
+        last = now;
+        calls++;
+        if (now - window > std::chrono::seconds(5)) {
+            if (over || worst_ms > 20.0)
+                LOGR("audio: feed %d calls in 5 s, %d gaps over 30 ms, worst gap %.1f ms", calls, over, worst_ms);
+            calls = over = 0;
+            worst_ms = 0;
+            window = now;
+        }
+    }
     constexpr int kFrameBytes = 2 * sizeof(float);
     size_t want = size_t(std::max(additional, 0) / kFrameBytes) * 2;
     while (p.out.size() < want) {
