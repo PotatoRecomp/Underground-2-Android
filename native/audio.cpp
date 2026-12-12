@@ -110,10 +110,6 @@ void StartOutput(std::function<void(float*, uint32_t)> render) {
         LOGE("audio: SDL audio unavailable, no sound: %s", SDL_GetError());
         return;
     }
-    // The device's buffer, in frames. SDL's default for AAudio is small enough that a mixer block (10 ms, rendered under
-    // the DirectSound lock) that comes a little late leaves the device empty: a click. 1024 frames (21 ms at 48 kHz) gives
-    // it room for a few ms more latency. A hint the player already set is left alone
-    SDL_SetHintWithPriority(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, "1024", SDL_HINT_DEFAULT);
     SDL_AudioSpec spec{SDL_AUDIO_F32, 2, int(kRate)};
     auto* pump = new Pump{std::move(render)};
     g_stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, Feed, pump);

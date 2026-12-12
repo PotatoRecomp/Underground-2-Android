@@ -3617,27 +3617,31 @@ void VulkanBackend::Draw(const State& s, uint32_t prim, uint32_t start, uint32_t
 
     DrawTextures stages;
     if (!BindStageTextures(s, stages) || !draw_rt_ && !draw_ds_) return;
-    // DIAG (brake and NOS lights): the lights' glow is drawn by 0xAC560 ("eRenderLightFlares") into the small effect views and
-    // added to the frame. Count, per 5 s, the draws into targets smaller than the frame (by size) and the draws that
-    // add a small target to a frame sized one (ONE + ONE). Lights on but no small draws: the game never drew them. Small
-    // draws but no composite: the add is lost (blend or target scale)
+    // DIAG (brake and NOS lights), per 5 s: draws by target size; draws that sample a small target while blending ONE + ONE, by
+    // the size of the target they add to; and additive draws (dest blend ONE) into targets at least as wide as the frame
     {
         using Clock = std::chrono::steady_clock;
-        static std::map<uint64_t, int> small_draws;
-        static int composites = 0, frame_draws = 0;
+        static std::map<uint64_t, int> small_draws, adds_to, additive_to;
         static Clock::time_point last = Clock::now();
-        if (draw_rt_ && draw_rt_->gw < guest_w_) small_draws[uint64_t(draw_rt_->gw) << 32 | draw_rt_->gh]++;
-        else if (draw_rt_) frame_draws++;
-        if (stages.small && draw_rt_ && draw_rt_->gw == guest_w_ && draw_rt_->gh == guest_h_ &&
-            SimpleState(s, kMBlendEnable) && SimpleState(s, kMSrcBlend) == kBlendOne && SimpleState(s, kMDestBlend) == kBlendOne)
-            composites++;
+        auto size_key = [](const Target* t) { return uint64_t(t->gw) << 32 | t->gh; };
+        auto sizes_of = [](const std::map<uint64_t, int>& m) {
+            std::string r;
+            for (auto& [k, n] : m) r += " " + std::to_string(k >> 32) + "x" + std::to_string(k & 0xFFFFFFFF) + ":" + std::to_string(n);
+            return r.empty() ? std::string(" none") : r;
+        };
+        if (draw_rt_) {
+            bool blend = SimpleState(s, kMBlendEnable) != 0;
+            bool dst_one = blend && SimpleState(s, kMDestBlend) == kBlendOne;
+            if (draw_rt_->gw < guest_w_) small_draws[size_key(draw_rt_)]++;
+            else if (dst_one) additive_to[size_key(draw_rt_)]++;
+            if (stages.small && dst_one && SimpleState(s, kMSrcBlend) == kBlendOne) adds_to[size_key(draw_rt_)]++;
+        }
         if (Clock::now() - last > std::chrono::seconds(5)) {
-            std::string sizes;
-            for (auto& [k, n] : small_draws) sizes += " " + std::to_string(k >> 32) + "x" + std::to_string(k & 0xFFFFFFFF) + ":" + std::to_string(n);
-            LOGR("diag glow: frame-sized draws %d, small-target draws%s, small-to-frame adds %d", frame_draws,
-                 sizes.empty() ? " none" : sizes.c_str(), composites);
+            LOGR("diag glow: small-target draws%s | small-sampled ONE+ONE adds into%s | additive draws into frame-wide%s",
+                 sizes_of(small_draws).c_str(), sizes_of(adds_to).c_str(), sizes_of(additive_to).c_str());
             small_draws.clear();
-            composites = frame_draws = 0;
+            adds_to.clear();
+            additive_to.clear();
             last = Clock::now();
         }
     }

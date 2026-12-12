@@ -75,6 +75,10 @@ struct Voice {
     bool active = false;
     bool ending = false;
     bool sync = false;  // held until IDirectSound_SynchPlayback
+    // DIAG (crackle): the last raw sample, for jump detection, and whether the stream had packets before it ran dry
+    float diag_prev = 0;
+    bool diag_has = false;
+    bool diag_fed = false;
     double pos = 0;  // frames
     uint32_t freq = 0;
     // stream

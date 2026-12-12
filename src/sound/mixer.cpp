@@ -1,6 +1,11 @@
 // decoding, levels and the mix
 #include <algorithm>
 #include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <map>
+#include <string>
+#include <vector>
 
 #include "core/log.h"
 #include "sound/sound.h"
@@ -319,6 +324,10 @@ float EarAt(const Voice& v, float delay) {
     return now + (before - now) * part;
 }
 
+// DIAG (crackle): streams that ran dry between two packets, and raw sample jumps per kind of voice, per 5 s in Render
+int g_diag_dry = 0;
+std::map<std::string, int> g_diag_jumps;
+
 // The stream's channels at its position, between this frame and the next. Finished packets complete on the
 // way; false once it has run dry.
 bool StreamFrame(Voice& v, float s[kRows]) {
@@ -333,9 +342,12 @@ bool StreamFrame(Voice& v, float s[kRows]) {
     }
     if (v.packets.empty()) {
         v.pos = 0;
+        if (v.diag_fed && !v.ending) g_diag_dry++;
+        v.diag_fed = false;
         if (v.ending) Deactivate(v);
         return false;
     }
+    v.diag_fed = true;
     Packet& pk = v.packets.front();
     float t = float(v.pos - f);
     int channels = std::min<int>(v.channels, kRows);
@@ -439,6 +451,14 @@ void MixVoice(Voice& v, float* out, float* send, uint32_t frames) {
         float s[kRows];
         bool more = v.stream ? StreamFrame(v, s) : BufferFrame(v, region, s);
         if (!more) break;
+        if (v.diag_has && std::fabs(s[0] - v.diag_prev) > 0.25f) {
+            char key[112];
+            std::snprintf(key, sizeof(key), "%s tag %u ch %u rate %u freq %u loop %d", v.stream ? "stream" : "buffer",
+                          unsigned(v.tag), unsigned(v.channels), unsigned(v.rate), unsigned(v.freq), int(v.looping));
+            g_diag_jumps[key]++;
+        }
+        v.diag_prev = s[0];
+        v.diag_has = true;
         // only a mono 3D voice: row 2 is otherwise a channel of its own
         if (ears) {
             s[kDry] = s[0];
@@ -486,6 +506,21 @@ void Render(float* out, uint32_t frames) {
                  (long long)budget_us, (long long)max_wait_us, (long long)max_mix_us);
         calls = late = 0;
         max_wait_us = max_mix_us = 0;
+    }
+    static int diag_blocks = 0;
+    if (++diag_blocks >= 500) {
+        diag_blocks = 0;
+        if (g_diag_dry || !g_diag_jumps.empty()) {
+            std::string top;
+            std::vector<std::pair<int, std::string>> v2;
+            for (auto& [k, n] : g_diag_jumps) v2.push_back({n, k});
+            std::sort(v2.rbegin(), v2.rend());
+            for (size_t i = 0; i < v2.size() && i < 5; i++) top += " | " + std::to_string(v2[i].first) + "x " + v2[i].second;
+            LOGR("audio: streams ran dry %d times in 5 s; sample jumps >0.25 by voice:%s", g_diag_dry,
+                 top.empty() ? " none" : top.c_str());
+        }
+        g_diag_dry = 0;
+        g_diag_jumps.clear();
     }
 }
 
