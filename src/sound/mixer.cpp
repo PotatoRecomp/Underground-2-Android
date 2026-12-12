@@ -1,6 +1,8 @@
 // decoding, levels and the mix
+#include <algorithm>
 #include <chrono>
 
+#include "core/log.h"
 #include "sound/sound.h"
 
 namespace sound {
@@ -457,12 +459,34 @@ void Render(float* out, uint32_t frames) {
     std::memset(out, 0, frames * kOuts * sizeof(float));
     static std::vector<float> send;  // the output thread alone renders
     send.assign(frames, 0.0f);
+    // DIAG (crackle): how long the audio thread waits for g_lock (the game thread's DirectSound calls hold it) and how
+    // long a block takes to mix, against the block's own length. A block that is late is an audible click
+    using Clock = std::chrono::steady_clock;
+    auto t0 = Clock::now();
     std::lock_guard<std::recursive_mutex> lock(g_lock);
+    auto t1 = Clock::now();
     for (auto& [obj, v] : g_voices) {
         if (v.paused || v.sync || (!v.stream && !v.playing)) continue;
         MixVoice(v, out, send.data(), frames);
     }
     g_reverb.Run(send.data(), out, frames);
+    auto t2 = Clock::now();
+    static int calls = 0, late = 0;
+    static int64_t max_wait_us = 0, max_mix_us = 0;
+    int64_t wait_us = std::chrono::duration_cast<std::chrono::microseconds>(t1 - t0).count();
+    int64_t mix_us = std::chrono::duration_cast<std::chrono::microseconds>(t2 - t1).count();
+    int64_t budget_us = int64_t(frames) * 1000000 / audio::kRate;
+    calls++;
+    if (wait_us + mix_us > budget_us) late++;
+    max_wait_us = std::max(max_wait_us, wait_us);
+    max_mix_us = std::max(max_mix_us, mix_us);
+    if (calls >= 500) {  // about 5 s of 10 ms blocks
+        if (late || max_wait_us > 2000)
+            LOGI("audio: %d of %d blocks late (budget %lld us), worst lock wait %lld us, worst mix %lld us", late, calls,
+                 (long long)budget_us, (long long)max_wait_us, (long long)max_mix_us);
+        calls = late = 0;
+        max_wait_us = max_mix_us = 0;
+    }
 }
 
 int64_t NowMs() {

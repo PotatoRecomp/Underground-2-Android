@@ -503,7 +503,10 @@ int main(int, char**) {
     }
     WaitForSharedAccess();
     // a file named perf in the app's folder: the perf log lines, as XBE_PERF gives them on a PC
-    if (std::error_code ec; std::filesystem::exists(app::ExeDir() / "perf", ec)) setenv("XBE_PERF", "1", 1);
+    // also one beside the saves (/storage/emulated/0/Underground2/perf): Android/data is closed to file managers and Termux
+    if (std::error_code ec; std::filesystem::exists(app::ExeDir() / "perf", ec) ||
+                            std::filesystem::exists(LogDir().parent_path() / "perf", ec))
+        setenv("XBE_PERF", "1", 1);
     logx::Init(LogDir().string(), app::kGame.log);
     LOGR("app: log %s", logx::Path().c_str());
     app::Load();

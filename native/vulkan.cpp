@@ -3617,6 +3617,30 @@ void VulkanBackend::Draw(const State& s, uint32_t prim, uint32_t start, uint32_t
 
     DrawTextures stages;
     if (!BindStageTextures(s, stages) || !draw_rt_ && !draw_ds_) return;
+    // DIAG (brake and NOS lights): the lights' glow is drawn by 0xAC560 ("eRenderLightFlares") into the small effect views and
+    // added to the frame. Count, per 5 s, the draws into targets smaller than the frame (by size) and the draws that
+    // add a small target to a frame sized one (ONE + ONE). Lights on but no small draws: the game never drew them. Small
+    // draws but no composite: the add is lost (blend or target scale)
+    {
+        using Clock = std::chrono::steady_clock;
+        static std::map<uint64_t, int> small_draws;
+        static int composites = 0, frame_draws = 0;
+        static Clock::time_point last = Clock::now();
+        if (draw_rt_ && draw_rt_->gw < guest_w_) small_draws[uint64_t(draw_rt_->gw) << 32 | draw_rt_->gh]++;
+        else if (draw_rt_) frame_draws++;
+        if (stages.small && draw_rt_ && draw_rt_->gw == guest_w_ && draw_rt_->gh == guest_h_ &&
+            SimpleState(s, kMBlendEnable) && SimpleState(s, kMSrcBlend) == kBlendOne && SimpleState(s, kMDestBlend) == kBlendOne)
+            composites++;
+        if (Clock::now() - last > std::chrono::seconds(5)) {
+            std::string sizes;
+            for (auto& [k, n] : small_draws) sizes += " " + std::to_string(k >> 32) + "x" + std::to_string(k & 0xFFFFFFFF) + ":" + std::to_string(n);
+            LOGI("diag glow: frame-sized draws %d, small-target draws%s, small-to-frame adds %d", frame_draws,
+                 sizes.empty() ? " none" : sizes.c_str(), composites);
+            small_draws.clear();
+            composites = frame_draws = 0;
+            last = Clock::now();
+        }
+    }
     // BLOOM off: the glow, the frame shrunk to 160x120 and blurred, is not added back onto the frame (ONE + ONE)
     if (!game::Opt().bloom && stages.small && draw_rt_ && draw_rt_->gw == guest_w_ && draw_rt_->gh == guest_h_ &&
         SimpleState(s, kMBlendEnable) && SimpleState(s, kMSrcBlend) == kBlendOne && SimpleState(s, kMDestBlend) == kBlendOne)
