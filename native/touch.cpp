@@ -456,6 +456,9 @@ constexpr Button kButtons[] = {
     {"menu_left", "Left", Icon::Left, kBit + 2, Shape::Round, nullptr, false, true, "left"},
     {"menu_right", "Right", Icon::Right, kBit + 3, Shape::Round, nullptr, false, true, "right"},
     {"dpad_race", "Race / Challenge", Icon::Up, kBit + 0, Shape::Square, nullptr, false, false, "dpad_race"},
+    // the replay's Start (out) and Black (hide), over the menus only where a package asks for them
+    {"menu_start", "Start", Icon::Text, kBit + 4, Shape::Round, nullptr, false, true, "start"},
+    {"menu_black", "Black", Icon::Text, 4, Shape::Round, nullptr, false, true, "black"},
 };
 constexpr size_t kButtonCount = std::size(kButtons);
 constexpr size_t kStick = kButtonCount;  // the sticks' places, after the buttons'
@@ -500,6 +503,7 @@ constexpr Layout kRacing = {{
     {0.12f, 0.48f, 0.065f}, {0.12f, 0.70f, 0.065f},
     {0.065f, 0.59f, 0.065f}, {0.175f, 0.59f, 0.065f},
     {0.115f, 0.085f, 0.042f},
+    {0.61f, 0.085f, 0.055f}, {0.39f, 0.085f, 0.055f},
     {0.17f, 0.76f, 0.12f, true}, {0.175f, 0.42f, 0.085f},
 }};
 
