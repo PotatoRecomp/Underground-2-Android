@@ -439,6 +439,12 @@ bool BufferFrame(Voice& v, const Region& region, float s[kRows]) {
 
 // one voice's block into the mix and the reverb send
 void MixVoice(Voice& v, float* out, float* send, uint32_t frames) {
+    if (!v.diag_on) {
+        v.diag_on = true;
+        if (audio::g_diag_window && v.channels == 1)
+            LOGR("audio: voice %u starts: %s tag %u freq %u loop %d pos %.0f volume %.2f", v.obj, v.stream ? "stream" : "buffer",
+                 unsigned(v.tag), unsigned(v.freq), int(v.looping), v.pos, v.volume);
+    }
     Place at = Locate(v);
     Gains g = Levels(v, at);
     bool ears = at.on && v.channels == 1;
@@ -464,6 +470,8 @@ void MixVoice(Voice& v, float* out, float* send, uint32_t frames) {
             dsum += d;
             if (d > 0.6f) dbig++;
             if (v.diag_wrapped) {
+                if (audio::g_diag_window && v.channels == 1)
+                    LOGR("audio: voice %u wraps (freq %u, jump %.3f)", v.obj, unsigned(v.freq), d);
                 dwraps++;
                 dwrap_d += d;
             }
@@ -509,7 +517,10 @@ void Render(float* out, uint32_t frames) {
     std::lock_guard<std::recursive_mutex> lock(g_lock);
     auto t1 = Clock::now();
     for (auto& [obj, v] : g_voices) {
-        if (v.paused || v.sync || (!v.stream && !v.playing)) continue;
+        if (v.paused || v.sync || (!v.stream && !v.playing)) {
+            v.diag_on = false;
+            continue;
+        }
         MixVoice(v, out, send.data(), frames);
     }
     g_reverb.Run(send.data(), out, frames);

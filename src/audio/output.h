@@ -1,4 +1,5 @@
 #pragma once
+#include <atomic>
 #include <cstdint>
 #include <functional>
 
@@ -6,6 +7,9 @@ namespace audio {
 
 constexpr uint32_t kRate = 48000;
 constexpr uint32_t kChannels = 6;
+
+// DIAG (crackle): true while audiodump.wav is being recorded; the mixer then logs the starts and loop wraps of its mono voices
+inline std::atomic<bool> g_diag_window{false};
 
 // channel order of the frames the mixer renders
 enum Speaker : uint32_t {

@@ -103,6 +103,7 @@ void DiagOutput(const float* stereo, uint32_t frames) {
                 WavHeader(g_dump.f, 0);
                 g_dump.left = kRate * 20;
                 g_dump.frames = 0;
+                g_diag_window = true;
                 LOGR("audio: recording 20 s to audiodump.wav");
             } else {
                 LOGR("audio: audiodump.wav could not be opened");
@@ -120,6 +121,7 @@ void DiagOutput(const float* stereo, uint32_t frames) {
         WavHeader(g_dump.f, g_dump.frames);
         std::fclose(g_dump.f);
         g_dump.f = nullptr;
+        g_diag_window = false;
         LOGR("audio: recorded audiodump.wav");
     }
 }
