@@ -36,7 +36,7 @@ struct Options {
     bool bloom = true;  // the glow added over the frame, native/vulkan.cpp skips it when off
     bool fog = true;    // the distance fog, native/vulkan.cpp draws without it when off
     bool rain = true;       // the falling rain and its drops on the screen, src/game/effects.cpp skips them when off
-    bool particles = true;  // the particle effects (smoke, sparks, spray), src/game/effects.cpp spawns none when off
+    bool particles = true;  // the particle effects (smoke, sparks, spray), src/game/effects.cpp spawns none when off but the world's markers
     bool road_reflections = true;  // the wet road's reflection, src/game/effects.cpp; native/vulkan.cpp binds black
     bool shader_preload = false;  // native/vulkan.cpp makes earlier runs' shaders and pipelines at the start
     bool vibration = true;  // the phone vibrates as a controller's motors would, while no controller is on port 0
