@@ -13,6 +13,13 @@
 // (0x3F5C80, 0x3F5CF0, 0x70 apart: the players' road reflections) only while the dword at 0x39950C is set, which the
 // game reads there and never writes (1 on the disc). The road still samples view 4's target (the view's +0x58, set by
 // 0x9B650: colour surface +8, its data +4), so native/vulkan.cpp binds it black when off, not the last one drawn
+// GLOW and MOTION BLUR (game::Options bloom, motion_blur), the frame's full screen passes, each drawn by 0xA4100 (cdecl:
+// a flag, the texture, -1, the source and destination blends):
+// - the glow, 0xAC560: the frame taken down (0xAC280), blurred (0xA9760, called from here alone) into 0x3E9768, which
+//   goes back over the frame ONE + ONE. Off, the blur and that last pass are skipped; 0xAC560 still puts the frame's
+//   own target back (0x2E98D0)
+// - the motion blur, 0xA9180 (cdecl, the view), run by the frame's render (0xADF60): the frames before laid over this
+//   one at a constant alpha (0x8003, 0x8004), at speed and with nitrous
 #include "common/options.h"
 #include "cpu/x86_ops.h"
 #include "kernel/kernel.h"
@@ -92,4 +99,38 @@ X86_FUNC(sub_000AA2A0) {
         return;
     }
     kernel::Return(ctx, 0, 3);
+}
+
+namespace {
+constexpr uint32_t kGlowTexture = 0x3E9768;
+constexpr uint32_t kBlendOne = 1;
+}  // namespace
+
+X86_EXTERN_FUNC(__imp__sub_000A9180);
+X86_FUNC(sub_000A9180) {
+    if (game::Opt().motion_blur) {
+        __imp__sub_000A9180(ctx, base);
+        return;
+    }
+    kernel::Return(ctx, 0, 0);
+}
+
+X86_EXTERN_FUNC(__imp__sub_000A9760);
+X86_FUNC(sub_000A9760) {
+    if (game::Opt().bloom) {
+        __imp__sub_000A9760(ctx, base);
+        return;
+    }
+    kernel::Return(ctx, 0, 0);
+}
+
+X86_EXTERN_FUNC(__imp__sub_000A4100);
+X86_FUNC(sub_000A4100) {
+    // the arguments over the return address: the texture second, the blends fourth and fifth
+    if (!game::Opt().bloom && kernel::R32(ctx.esp + 8) == kGlowTexture && kernel::R32(ctx.esp + 16) == kBlendOne &&
+        kernel::R32(ctx.esp + 20) == kBlendOne) {
+        kernel::Return(ctx, 0, 0);
+        return;
+    }
+    __imp__sub_000A4100(ctx, base);
 }

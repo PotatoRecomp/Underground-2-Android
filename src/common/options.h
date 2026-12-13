@@ -33,7 +33,8 @@ struct Options {
     uint32_t anti_aliasing = 0;  // kAaOff, kAaFxaa or kAaSsaa
     uint32_t aspect_ratio = 0;  // the frame's shape in hundredths (133 is 4:3), 0 the whole screen; common/aspect.h
     bool hdr = false;  // HDR10 output, native/vulkan.cpp, where the display offers it
-    bool bloom = true;  // the glow added over the frame, native/vulkan.cpp skips it when off
+    bool bloom = true;  // GLOW: the bloom added over the frame (the lights' glow), src/game/effects.cpp skips it when off
+    bool motion_blur = true;  // the speed and nitrous motion blur, src/game/effects.cpp skips it when off
     bool fog = true;    // the distance fog, native/vulkan.cpp draws without it when off
     bool rain = true;       // the falling rain and its drops on the screen, src/game/effects.cpp skips them when off
     bool particles = true;  // the particle effects (smoke, sparks, spray), src/game/effects.cpp spawns none when off but the world's markers

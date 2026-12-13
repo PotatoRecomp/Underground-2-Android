@@ -258,7 +258,7 @@ enum RowId { kRenderResolution, kMaxFps, kVsync, kFpsCounter, kAniso, kAudioOutp
              kGyroSensitivity, kTouchOpacity, kTouchSize, kTouchEdit, kCheckUpdates, kAspectRatio, kScreenFilter,
              kAntiAliasing, kFpsPosition, kFpsTemps, kStickMode, kBloom, kFog, kDonate, kGithub, kYoutube, kFpsUsage,
              kShaderPreload, kRain, kParticles, kShifting, kResetKeyboard, kResetController, kPadPreset, kCheatCash,
-             kCheatNitrous, kCheatGhostCars, kCheatDrift, kCheatUnlockAll, kVibration, kHdr, kFpsStyle, kRoadReflections, kCheatDragShift };
+             kCheatNitrous, kCheatGhostCars, kCheatDrift, kCheatUnlockAll, kVibration, kHdr, kFpsStyle, kRoadReflections, kCheatDragShift, kMotionBlur };
 
 using rows::Kind;
 using rows::Row;
@@ -281,7 +281,8 @@ constexpr Row kGraphicsRows[] = {
     {Kind::Heading, -1, "QUALITY"},
     {Kind::Value, kAniso, "ANISOTROPIC FILTERING"},
     {Kind::Value, kAntiAliasing, "ANTI-ALIASING"},
-    {Kind::Value, kBloom, "BLOOM"},
+    {Kind::Value, kBloom, "GLOW"},
+    {Kind::Value, kMotionBlur, "MOTION BLUR"},
     {Kind::Value, kFog, "FOG"},
     {Kind::Value, kRain, "RAIN"},
     {Kind::Value, kParticles, "PARTICLES"},
@@ -373,6 +374,7 @@ bool* ToggleFlag(Settings& s, int id) {
         case kRain: return &o.rain;
         case kParticles: return &o.particles;
         case kRoadReflections: return &o.road_reflections;
+        case kMotionBlur: return &o.motion_blur;
         case kShaderPreload: return &o.shader_preload;
         case kVibration: return &o.vibration;
         case kHdr: return &o.hdr;

@@ -106,6 +106,7 @@ const app::GameInfo app::kGame = {
                 {"rain", &game::Opt().rain, nullptr},
                 {"particles", &game::Opt().particles, nullptr},
                 {"road_reflections", &game::Opt().road_reflections, nullptr},
+                {"motion_blur", &game::Opt().motion_blur, nullptr},
                 {"shader_preload", &game::Opt().shader_preload, nullptr},
                 {"vibration", &game::Opt().vibration, nullptr},
                 {"cheat_cash", &game::Opt().cheat_cash, nullptr},
