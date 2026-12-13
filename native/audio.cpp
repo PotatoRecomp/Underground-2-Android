@@ -4,13 +4,19 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <unistd.h>
+
 #include <cmath>
+#include <cstdint>
+#include <cstdio>
 #include <mutex>
+#include <string>
 #include <vector>
 
 #include "audio/output.h"
 #include "common/music.h"
 #include "core/log.h"
+#include "host.h"
 
 namespace audio {
 
@@ -39,6 +45,10 @@ float Limit(float x) {
 }
 
 // L = FL + kCentreFold C + BL and R = FR + kCentreFold C + BR without the sub; mono hears the average of the two
+// DIAG (crackle): the folded mix before the limiter, per 5 s
+float g_pre_peak = 0;
+uint32_t g_over_knee = 0, g_folded = 0;
+
 void Fold(const float* in, uint32_t frames, bool mono, std::vector<float>& out) {
     for (uint32_t i = 0; i < frames; i++) {
         const float* f = in + size_t(i) * kChannels;
@@ -46,8 +56,71 @@ void Fold(const float* in, uint32_t frames, bool mono, std::vector<float>& out) 
         float l = f[FrontLeft] + c + f[BackLeft];
         float r = f[FrontRight] + c + f[BackRight];
         if (mono) l = r = (l + r) * 0.5f;
+        float peak = std::max(std::fabs(l), std::fabs(r));
+        g_pre_peak = std::max(g_pre_peak, peak);
+        if (peak > kKnee) g_over_knee++;
+        g_folded++;
         out.push_back(Limit(l));
         out.push_back(Limit(r));
+    }
+}
+
+// DIAG (crackle): a file named audiodump in Underground2/ makes the next 20 s of what the game plays (after the fold and the
+// limiter, the very samples handed to SDL) go to audiodump.wav there, 16 bit stereo, once; the trigger is renamed
+// audiodump.done. Taken from the audio thread, a few ms of file writes every call
+struct Dump {
+    FILE* f = nullptr;
+    uint32_t left = 0, frames = 0;
+};
+Dump g_dump;
+
+void WavHeader(FILE* f, uint32_t frames) {
+    uint32_t bytes = frames * 4, riff = 36 + bytes, fmt = 16, rate = kRate, byte_rate = kRate * 4;
+    uint16_t pcm = 1, ch = 2, align = 4, bits = 16;
+    std::fseek(f, 0, SEEK_SET);
+    std::fwrite("RIFF", 1, 4, f);
+    std::fwrite(&riff, 4, 1, f);
+    std::fwrite("WAVEfmt ", 1, 8, f);
+    std::fwrite(&fmt, 4, 1, f);
+    std::fwrite(&pcm, 2, 1, f);
+    std::fwrite(&ch, 2, 1, f);
+    std::fwrite(&rate, 4, 1, f);
+    std::fwrite(&byte_rate, 4, 1, f);
+    std::fwrite(&align, 2, 1, f);
+    std::fwrite(&bits, 2, 1, f);
+    std::fwrite("data", 1, 4, f);
+    std::fwrite(&bytes, 4, 1, f);
+}
+
+void DiagOutput(const float* stereo, uint32_t frames) {
+    static int calls = 0;
+    if (!g_dump.f && ++calls % 100 == 0) {
+        std::string trigger = std::string(host::kShared) + "/audiodump";
+        if (access(trigger.c_str(), F_OK) == 0) {
+            g_dump.f = std::fopen((std::string(host::kShared) + "/audiodump.wav").c_str(), "wb");
+            std::rename(trigger.c_str(), (trigger + ".done").c_str());
+            if (g_dump.f) {
+                WavHeader(g_dump.f, 0);
+                g_dump.left = kRate * 20;
+                g_dump.frames = 0;
+                LOGR("audio: recording 20 s to audiodump.wav");
+            } else {
+                LOGR("audio: audiodump.wav could not be opened");
+            }
+        }
+    }
+    if (!g_dump.f) return;
+    uint32_t n = std::min(frames, g_dump.left);
+    std::vector<int16_t> pcm(size_t(n) * 2);
+    for (size_t i = 0; i < pcm.size(); i++) pcm[i] = int16_t(std::lrint(std::clamp(stereo[i], -1.0f, 1.0f) * 32767.0f));
+    std::fwrite(pcm.data(), sizeof(int16_t), pcm.size(), g_dump.f);
+    g_dump.frames += n;
+    g_dump.left -= n;
+    if (!g_dump.left) {
+        WavHeader(g_dump.f, g_dump.frames);
+        std::fclose(g_dump.f);
+        g_dump.f = nullptr;
+        LOGR("audio: recorded audiodump.wav");
     }
 }
 
@@ -71,6 +144,10 @@ void SDLCALL Feed(void* user, SDL_AudioStream* stream, int additional, int) {
         if (now - window > std::chrono::seconds(5)) {
             if (over || worst_ms > 20.0)
                 LOGR("audio: feed %d calls in 5 s, %d gaps over 30 ms, worst gap %.1f ms", calls, over, worst_ms);
+            if (g_over_knee || g_pre_peak > 0.5f)
+                LOGR("audio: mix peak %.2f before the limiter, %u of %u frames past 0.9", g_pre_peak, g_over_knee, g_folded);
+            g_pre_peak = 0;
+            g_over_knee = g_folded = 0;
             calls = over = 0;
             worst_ms = 0;
             window = now;
@@ -84,6 +161,7 @@ void SDLCALL Feed(void* user, SDL_AudioStream* stream, int additional, int) {
         Fold(p.mix.data(), kBlock, g_mode == kOutputMono, p.out);
     }
     if (!want) return;
+    DiagOutput(p.out.data(), uint32_t(want / 2));
     SDL_PutAudioStreamData(stream, p.out.data(), int(want * sizeof(float)));
     p.out.erase(p.out.begin(), p.out.begin() + std::ptrdiff_t(want));
 }
