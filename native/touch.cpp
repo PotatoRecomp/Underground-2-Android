@@ -737,7 +737,11 @@ bool ButtonShown(size_t i) {
     // the options in it: they take the finger as their pointer, the pad's controls would hide them
     // the menus' own A and B over a menu, whether in a race or out (not over the loading screens: an A landing on one
     // crashed it)
-    if (b.menu) return game::FeMenuShown() && !game::FeIntro() && (game::FePromptButtons() & (1u << b.press));
+    if (b.menu) {
+        if (!game::FeMenuShown() || game::FeIntro()) return false;
+        if (b.press == kAnalogX || b.press == kAnalogY) return true;
+        return (game::FePromptButtons() & (1u << b.press)) != 0;
+    }
     if (!game::Racing() || game::FeIntro() || game::FeMenuShown()) return b.keep;
     // waiting for the HUD the race is on already: START pauses it
     if (game::FeHudWaiting()) return b.keep || b.press == kBit + 4;
