@@ -84,6 +84,7 @@ struct KeyBox {
 std::vector<KeyBox> g_keys_building, g_keys;  // the keyboard's keys, as drawn
 std::vector<Dot> g_dots_building, g_dots, g_rings_building, g_rings;  // the colours' dots and the selected one's ring
 constexpr int kPadLT = 6, kPadRT = 7;
+constexpr int kPadBlack = 4, kPadStart = 8 + 4;  // the touch layout's presses: an analog button, a digital one's bit
 // the arrows' textures, by hash: the circle with an arrow in it, which a quad's corners turn and flip: kind 1 points
 // along the texture's u (the icon rows' and the options' lists' arrows, a right one), kind 2 along its v (a shop list
 // column's, a down one, told from an up one by its place over or under the screen's middle); kind 3 is a colour's
@@ -337,7 +338,10 @@ struct Scroller {
     float y;  // the row's middle
 };
 constexpr Scroller kScrollers[] = {{"UI_Main.fng", -125.0f},        {"UI_OptionsMain.fng", -125.0f},
-                                   {"UI_Pause.fng", -13.0f},        {"UI_PauseOptionsMain.fng", -13.0f}};
+                                   {"UI_Pause.fng", -13.0f},        {"UI_PauseOptionsMain.fng", -13.0f},
+                                   // after a race the pause's scroller again; its name made it a screen of NextScreen's,
+                                   // where a tap is A, and its arrows took no tap
+                                   {"UI_postrace.fng", -13.0f}};
 constexpr float kRowHalf = 50.0f, kIconStep = 105.0f, kArrowX = 160.0f;
 constexpr float kBandTop = -185.0f, kBandBottom = -95.0f;
 
@@ -827,6 +831,15 @@ void FeFrame(X86Context& ctx) {
     // Main's Help prompt is assembled by the package without a useful translated text object.
     if (name == "UI_Main.fng") prompts |= 1u << kPadY;
     if (name == "UI_PostRaceResults.fng") prompts |= 1u << kPadX;
+    // the icon scrollers (the pause's, the one after a race) draw their arrows with no arrow texture seen above
+    for (const Scroller& s : kScrollers)
+        if (SameName(name, s.package)) prompts |= (1u << kPadLeft) | (1u << kPadRight);
+    // tuning and the dyno: "Y Tip" and "X Reset to default" beside the dpad's Adjust
+    if (name.starts_with("UI_PerformanceDyno_") || name.starts_with("UI_PerformanceTuning_"))
+        prompts |= (1u << kPadX) | (1u << kPadY);
+    // the replay's bar: L rewind, A pause, X step, R fast forward, B camera, Start out, Black hide
+    if (name == "UI_ReplayControl.fng")
+        prompts |= (1u << kPadX) | (1u << kPadLT) | (1u << kPadRT) | (1u << kPadBlack) | (1u << kPadStart);
     g_prompt_buttons = prompts;
     // the CONTROLLER page's bindings play the race; the menus keep the mapping's buttons, A picks and B backs out
     // whatever was bound to them (the input started in menu mode and nothing let it out: no binding ever played)

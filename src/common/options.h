@@ -33,10 +33,11 @@ struct Options {
     uint32_t anti_aliasing = 0;  // kAaOff, kAaFxaa or kAaSsaa
     uint32_t aspect_ratio = 0;  // the frame's shape in hundredths (133 is 4:3), 0 the whole screen; common/aspect.h
     bool hdr = false;  // HDR10 output, native/vulkan.cpp, where the display offers it
-    bool bloom = true;  // the glow added over the frame, native/vulkan.cpp skips it when off
+    bool bloom = true;  // GLOW: the bloom added over the frame (the lights' glow), src/game/effects.cpp skips it when off
+    bool motion_blur = true;  // the speed and nitrous motion blur, src/game/effects.cpp skips it when off
     bool fog = true;    // the distance fog, native/vulkan.cpp draws without it when off
     bool rain = true;       // the falling rain and its drops on the screen, src/game/effects.cpp skips them when off
-    bool particles = true;  // the particle effects (smoke, sparks, spray), src/game/effects.cpp spawns none when off
+    bool particles = true;  // the particle effects (smoke, sparks, spray), src/game/effects.cpp spawns none when off but the world's markers
     bool road_reflections = true;  // the wet road's reflection, src/game/effects.cpp; native/vulkan.cpp binds black
     bool shader_preload = false;  // native/vulkan.cpp makes earlier runs' shaders and pipelines at the start
     bool vibration = true;  // the phone vibrates as a controller's motors would, while no controller is on port 0
@@ -44,6 +45,8 @@ struct Options {
     // cheats, src/game/game.cpp's ApplyCheats
     bool cheat_cash = false;  // the career's cash kept at its largest
     bool cheat_nitrous = false;  // the players' nitrous never runs out, src/game/nitrous.cpp
+    bool cheat_ghost = false;  // cars pass through each other, src/game/ghost_cars.cpp
+    bool cheat_drift = false;       // drift chain value boost (capped), src/game/drift_points.cpp
     bool cheat_unlock_all = false;  // every car, track and part unlocked while it is on (the game's own switch)
     bool cheat_drag_shift = false;  // the player shifts up at the shift light in drag races, src/game/drag_shift.cpp
     std::string language = "int";  // one of kLanguages

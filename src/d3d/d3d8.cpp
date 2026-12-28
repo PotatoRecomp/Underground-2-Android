@@ -1342,18 +1342,24 @@ HLE_STDCALL(D3DDevice_SetVertexShader, 1) {
 }
 
 HLE_FASTCALL(D3DDevice_SetVertexShaderConstant1Fast, 0) {
+    std::lock_guard<std::recursive_mutex> lock(g_lock);
+    Walk(Dev(kDevPush));
     uint32_t reg = a[0];
     if (reg < kVsConstants) std::memcpy(g_state.vsc[reg].data(), HostPtr(a[1]), 16);
     return 0;
 }
 
 HLE_FASTCALL(D3DDevice_SetVertexShaderConstant1, 0) {
+    std::lock_guard<std::recursive_mutex> lock(g_lock);
+    Walk(Dev(kDevPush));
     uint32_t reg = a[0];
     if (reg < kVsConstants) std::memcpy(g_state.vsc[reg].data(), HostPtr(a[1]), 16);
     return 0;
 }
 
 HLE_FASTCALL(D3DDevice_SetVertexShaderConstant4, 0) {
+    std::lock_guard<std::recursive_mutex> lock(g_lock);
+    Walk(Dev(kDevPush));
     uint32_t reg = a[0];
     uint32_t src = a[1];
     for (uint32_t i = 0; i < 4 && reg + i < kVsConstants; i++) {
@@ -1363,6 +1369,11 @@ HLE_FASTCALL(D3DDevice_SetVertexShaderConstant4, 0) {
 }
 
 HLE_FASTCALL(D3DDevice_SetVertexShaderConstantNotInlineFast, 1) {
+    std::lock_guard<std::recursive_mutex> lock(g_lock);
+    // what the title pushed itself before, as 0x0A2EA0's raw constant loads, applies first: walked only at the next
+    // draw, the camera matrix it pushed went over the identity set here after it, and the full screen passes (the
+    // light flares' and the speed blur's composite, 0x0A4100) were projected off the screen
+    Walk(Dev(kDevPush));
     uint32_t reg = a[0];
     uint32_t src = a[1];
     uint32_t dwords = a[2];
