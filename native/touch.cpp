@@ -395,7 +395,7 @@ namespace {
 using input::NowMs;
 
 // what a finger on the screen does
-enum class Role : uint8_t { None, Stick, Look, Button, Drag, Pinch, Wheel, FeMouse, HudDrag, FpsDrag };
+enum class Role : uint8_t { None, Stick, Look, MenuLook, Button, Drag, Pinch, Wheel, FeMouse, HudDrag, FpsDrag };
 
 // a control of the touch layout: what it shows and presses, on the controller (analog 0-7, button bits from 8) or on
 // the host. Where it sits is the layout's, which the player edits
@@ -463,9 +463,10 @@ constexpr Button kButtons[] = {
 constexpr size_t kButtonCount = std::size(kButtons);
 constexpr size_t kStick = kButtonCount;  // the sticks' places, after the buttons'
 constexpr size_t kRStick = kButtonCount + 1;
-constexpr size_t kPlaces = kButtonCount + 2;
+constexpr size_t kMenuStick = kButtonCount + 2;
+constexpr size_t kPlaces = kButtonCount + 3;
 bool IsStick(size_t i) { return i >= kStick; }
-const char* PlaceId(size_t i) { return i == kStick ? "stick" : i == kRStick ? "rstick" : kButtons[i].id; }
+const char* PlaceId(size_t i) { return i == kStick ? "stick" : i == kRStick ? "rstick" : i == kMenuStick ? "menu_camera" : kButtons[i].id; }
 
 // a control the layout may hide: a button but the settings gear, the way back out of the menus, and the sticks (their
 // drags then move nothing; the layout steers with arrows instead)
@@ -505,6 +506,7 @@ constexpr Layout kRacing = {{
     {0.115f, 0.085f, 0.042f},
     {0.61f, 0.085f, 0.055f}, {0.39f, 0.085f, 0.055f},
     {0.17f, 0.76f, 0.12f, true}, {0.175f, 0.42f, 0.085f},
+    {0.79f, 0.68f, 0.085f}, // independent menu camera
 }};
 
 constexpr float kStickZone = 0.42f;    // share of the width from the left a touch takes the stick in
@@ -525,6 +527,7 @@ std::mutex g_lock;
 std::vector<Finger> g_fingers;
 bool g_pressed[kButtonCount] = {};
 float g_stick_x = 0, g_stick_y = 0;  // -1 to 1, y up
+float g_camera_x = 0, g_camera_y = 0;
 float g_rstick_x = 0, g_rstick_y = 0;  // the right stick, a drag on the right of the screen
 std::atomic<uint64_t> g_touch_ms{0};
 std::mutex g_menu_presses_lock;  // never taken before g_lock is let go of: Apply takes it under g_lock
@@ -706,6 +709,7 @@ void OpenEditor() {
 
 // a place on the editor's page: the settings gear on both, the sticks on the race's
 bool InPage(size_t i) {
+    if (i == kMenuStick) return g_page == EditPage::Menu;
     if (IsStick(i)) return g_page == EditPage::Race;
     return kButtons[i].keep || kButtons[i].menu == (g_page == EditPage::Menu);
 }
@@ -737,7 +741,11 @@ bool ButtonShown(size_t i) {
     // the options in it: they take the finger as their pointer, the pad's controls would hide them
     // the menus' own A and B over a menu, whether in a race or out (not over the loading screens: an A landing on one
     // crashed it)
-    if (b.menu) return game::FeMenuShown() && !game::FeIntro() && (game::FePromptButtons() & (1u << b.press));
+    if (b.menu) {
+        if (!game::FeMenuShown() || game::FeIntro()) return false;
+        if (b.press == kAnalogX || b.press == kAnalogY) return true;
+        return (game::FePromptButtons() & (1u << b.press)) != 0;
+    }
     if (!game::Racing() || game::FeIntro() || game::FeMenuShown()) return b.keep;
     // waiting for the HUD the race is on already: START pauses it
     if (game::FeHudWaiting()) return b.keep || b.press == kBit + 4;
@@ -958,13 +966,15 @@ size_t FixedStickAt(float x, float y) {
 // loading screen crashed it
 void Recount() {
     std::fill(std::begin(g_pressed), std::end(g_pressed), false);
-    bool stick = false, rstick = false;
+    bool stick = false, rstick = false, camera = false;
     for (const Finger& f : g_fingers) {
         if (f.role == Role::Button && ButtonShown(f.button)) g_pressed[f.button] = true;
         if (f.role == Role::Stick) stick = true;
         if (f.role == Role::Look) rstick = true;
+        if (f.role == Role::MenuLook) camera = true;
     }
     if (!stick) g_stick_x = g_stick_y = 0;
+    if (!camera) g_camera_x = g_camera_y = 0;
     if (!rstick) g_rstick_x = g_rstick_y = 0;
 }
 
@@ -1143,7 +1153,7 @@ void EditDown(Finger& f, float x, float y) {
     size_t b = HitButton(x, y);
     if (b == kButtonCount) {
         b = kPlaces;
-        for (size_t s : {kStick, kRStick}) {
+        for (size_t s : {kStick, kRStick, kMenuStick}) {
             if (!ShiftShown(s) || !InPage(s)) continue;
             float sx = g_layout[s].x * Width(), sy = g_layout[s].y * Height(), sr = Radius(s);
             if (b == kPlaces && (x - sx) * (x - sx) + (y - sy) * (y - sy) <= sr * sr) b = s;
@@ -1193,6 +1203,12 @@ void TurnWheel(Finger& f) {
 // the game's menus (the front end's, a race's pause menu) take a touch off the controls as their pointer
 // (src/game/fe_mouse.cpp)
 bool FeMenu() { return !g_editing && game::FeMenuShown(); }
+bool MenuLookShown() {
+    return !g_layout[kMenuStick].hidden && FeMenu() && !app::MenuOpen() && !game::FeIntro();
+}
+float MenuLookX() { return Width() * g_layout[kMenuStick].x; }
+float MenuLookY() { return Height() * g_layout[kMenuStick].y; }
+
 
 // the pointer at a point of the screen, in shares of the frame as the presenter letterboxes it
 void FePointer(float x, float y, float w, float h, bool down) {
@@ -1240,6 +1256,12 @@ void FingerDown(SDL_FingerID id, float x, float y) {
                 app::ToggleMenu();
             }
         }
+    } else if (MenuLookShown() &&
+        std::hypot(x-MenuLookX(), y-MenuLookY()) <= Radius(kMenuStick)) {
+        f.role = Role::MenuLook;
+        f.x0 = MenuLookX();
+        f.y0 = MenuLookY();
+        StickOf(f, g_camera_x, g_camera_y, kMenuStick);
     } else if (FeMenu()) {
         f.role = Role::FeMouse;
         FePointer(x, y, Width(), Height(), true);
@@ -1295,6 +1317,7 @@ void FingerMove(SDL_FingerID id, float x, float y) {
                 f.button = s;
                 f.down_ms = NowMs();
             }
+        if (f.role == Role::MenuLook) StickOf(f, g_camera_x, g_camera_y, kMenuStick);
         if (f.role == Role::Look) StickOf(f, g_rstick_x, g_rstick_y, kRStick);
         if (f.role == Role::Wheel) TurnWheel(f);
         if (f.role == Role::FeMouse) FePointer(x, y, Width(), Height(), true);
@@ -1485,7 +1508,13 @@ void Apply(int port, input::Pad& pad) {
     // the gear lever: Underground 2 shifts on X and Y, its right stick unused; pushed up it is X (shift up), pulled
     // down Y (shift down), held as the buttons would be
     constexpr float kLeverThrow = 0.5f;
-    if (g_rstick_y > kLeverThrow || g_rstick_y < -kLeverThrow) {
+    if (MenuLookShown()) {
+        if (g_camera_x || g_camera_y) {
+            used = true;
+            pad.rx = int16_t(g_camera_x * 32767);
+            pad.ry = int16_t(g_camera_y * 32767);
+        }
+    } else if (game::Racing() && !FeMenu() && std::fabs(g_rstick_y) > kLeverThrow) {
         used = true;
         pad.analog[g_rstick_y > 0 ? kAnalogX : kAnalogY] = 0xFF;
     }
@@ -1634,8 +1663,9 @@ void DrawStick(ImDrawList* dl, float th, size_t stick) {
     // at rest in its place, else where the thumb came down
     float r = Radius(stick);
     ImVec2 at(g_layout[stick].x * Width(), g_layout[stick].y * Height());
-    Role role = stick == kStick ? Role::Stick : Role::Look;
+    Role role = stick == kStick ? Role::Stick : stick == kMenuStick ? Role::MenuLook : Role::Look;
     float sx = stick == kStick ? g_stick_x : g_rstick_x, sy = stick == kStick ? g_stick_y : g_rstick_y;
+    if (stick == kMenuStick) { sx = g_camera_x; sy = g_camera_y; }
     bool held = false;
     for (const Finger& f : g_fingers)
         if (f.role == role && !g_editing) {
@@ -1644,7 +1674,7 @@ void DrawStick(ImDrawList* dl, float th, size_t stick) {
         }
     const Art* ring = FindArt("stick_ring");
     const Art* knob_art = FindArt(stick == kStick ? "stick_knob" : "stick_shift");
-    if (ring && knob_art) {
+    if (stick != kMenuStick && ring && knob_art) {
         // the left stick a ring with a knob; the right one, which shifts gears, the gear lever moved by the thumb
         ImVec2 knob(at.x + sx * r * 0.45f, at.y - sy * r * 0.45f);
         if (stick == kStick) {
@@ -1876,6 +1906,7 @@ void Draw() {
     if (editing ? g_page == EditPage::Race
                 : !app::MenuOpen() && game::Racing() && !game::FeIntro() && !game::FeMenuShown() && !game::FeHudWaiting())
         for (size_t s : {kStick, kRStick}) DrawStick(dl, th, s);
+    if (editing ? g_page == EditPage::Menu : MenuLookShown()) DrawStick(dl, th, kMenuStick);
     if (editing) {
         if (g_selected >= 0 && IsStick(size_t(g_selected))) {
             size_t s = size_t(g_selected);
@@ -1943,6 +1974,7 @@ void StepShifting(int) {
     std::lock_guard lock(g_lock);
     EnsureLayout();
     g_shifting = g_shifting == Shifting::Lever ? Shifting::Buttons : Shifting::Lever;
+    g_camera_x = g_camera_y = 0;
     g_rstick_x = g_rstick_y = 0;
     SaveLayout();
 }

@@ -830,16 +830,29 @@ void FeFrame(X86Context& ctx) {
         prompts |= (1u << kPadUp) | (1u << kPadDown) | (1u << kPadLeft) | (1u << kPadRight);
     // Main's Help prompt is assembled by the package without a useful translated text object.
     if (name == "UI_Main.fng") prompts |= 1u << kPadY;
-    if (name == "UI_PostRaceResults.fng") prompts |= 1u << kPadX;
+    constexpr uint32_t directions = (1u << kPadUp) | (1u << kPadDown) | (1u << kPadLeft) | (1u << kPadRight);
+    if (SameName(name, "UI_PostRaceResults.fng")) prompts |= directions | (1u << kPadX);
+    if (SameName(name, "UI_Pause.fng") || SameName(name, "UI_PauseOptionsMain.fng") ||
+        SameName(name, "UI_PauseOptions.fng") || SameName(name, "UI_EngageEventDialog.fng") ||
+        SameName(name, "UI_EngageRaceDialog.fng") ||
+        SameName(name, "UI_EngageShopDialog.fng") ||
+        SameName(name, "UI_InGameDialog.fng") ||
+        SameName(name, "UI_MagazineBack.fng") ||
+        SameName(name, "UI_MagazineSelect.fng") ||
+        SameName(name, "UI_MagazineView.fng") ||
+        SameName(name, "UI_MagazineReward.fng") ||
+        SameName(name, "UI_SponsorPopup.fng") ||
+        SameName(name, "UI_Status_DVD.fng"))
+        prompts |= directions;
     // the icon scrollers (the pause's, the one after a race) draw their arrows with no arrow texture seen above
     for (const Scroller& s : kScrollers)
         if (SameName(name, s.package)) prompts |= (1u << kPadLeft) | (1u << kPadRight);
     // tuning and the dyno: "Y Tip" and "X Reset to default" beside the dpad's Adjust
     if (name.starts_with("UI_PerformanceDyno_") || name.starts_with("UI_PerformanceTuning_"))
-        prompts |= (1u << kPadX) | (1u << kPadY);
+        prompts |= directions | (1u << kPadX) | (1u << kPadY) | (1u << kPadLT) | (1u << kPadRT);
     // the replay's bar: L rewind, A pause, X step, R fast forward, B camera, Start out, Black hide
-    if (name == "UI_ReplayControl.fng")
-        prompts |= (1u << kPadX) | (1u << kPadLT) | (1u << kPadRT) | (1u << kPadBlack) | (1u << kPadStart);
+    if (SameName(name, "UI_ReplayControl.fng"))
+        prompts |= directions | (1u << kPadY) | (1u << kPadX) | (1u << kPadLT) | (1u << kPadRT) | (1u << kPadBlack) | (1u << kPadStart);
     g_prompt_buttons = prompts;
     // the CONTROLLER page's bindings play the race; the menus keep the mapping's buttons, A picks and B backs out
     // whatever was bound to them (the input started in menu mode and nothing let it out: no binding ever played)

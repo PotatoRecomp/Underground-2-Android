@@ -3319,11 +3319,7 @@ bool VulkanBackend::CreateTexture(Tex& tx, const TextureDesc& d, const FormatInf
     if (tx.decode) tx.fmt = kBgra;
     uint32_t w = d.width, h = d.height;
     tx.levels = d.levels;
-    if (bc && ((w & 3) || (h & 3))) {
-        w = (w + 3) & ~3u;
-        h = (h + 3) & ~3u;
-        tx.levels = 1;
-    }
+    // Upload rounds the block count, while the image keeps the original texel extent and mip chain.
     VkImageViewType vt = d.cube ? VK_IMAGE_VIEW_TYPE_CUBE : d.depth > 1 ? VK_IMAGE_VIEW_TYPE_3D : VK_IMAGE_VIEW_TYPE_2D;
     if (!CreateImage(tx.img, tx.fmt, w, h, d.cube ? 1 : d.depth, d.cube ? 6 : 1, tx.levels,
                      VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, vt, d.cube)) {
